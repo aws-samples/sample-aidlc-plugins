@@ -17,8 +17,9 @@ this project only, compose it into AI-DLC, and then install what the plugin cann
 
 Rules for every step:
 
-- **Never overwrite, never delete.** When something with the same name exists and differs, show
-  the difference and ask the person.
+- **Never overwrite, never delete**, except where Step 2 says so (an older version's files in this
+  plugin's own folders). When something else with the same name exists and differs, show the
+  difference and ask the person.
 - **Outside this folder, change only what the steps name.**
 - **Install no tool the steps do not name.** No step needs Python or Node; read files with `cat`
   or your own file reader. AI-DLC's native install brings neither, and on a new Mac `python3`
@@ -38,7 +39,7 @@ aidlc doctor 2>&1 | tail -1        # note the problem count
 
 - Not `claude`: this zip is for Claude Code. Stop and tell the person which zip matches their tool.
 - `aidlc` or `claude` not found: stop and say so.
-- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.4. Tell the person and ask whether
+- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.5. Tell the person and ask whether
   to continue.
 - Ask the person whether an intent is in progress, even when the files show none (they may have a
   session open elsewhere). Installing changes the stages; between intents is safest.
@@ -52,6 +53,16 @@ grep -o 'plugin:\(ua\|graphify\)-plugin:' .claude/aidlc-common/stages/inception/
 
 ### Step 2 — copy this folder to the user's plugin sources
 
+**Leftovers first.** Unzipping over an older version keeps the files it no longer has, and they
+would be installed with the new ones. `FILES.txt` lists every file of this version:
+
+```bash
+(cd .claude/aidlc-plugins/{{PLUGIN}} && find . -type f | sed 's|^\./||' | sort | comm -23 - <(sort FILES.txt))
+```
+
+Each path it prints is a file of an older version: delete it (`rm ".claude/aidlc-plugins/{{PLUGIN}}/<path>"`)
+and name it in the report. It prints nothing on a fresh unzip.
+
 Claude Code remembers one source folder per marketplace name for the whole user, not per project.
 Keep that source where it outlives this project:
 
@@ -60,18 +71,33 @@ SRC="<CFG>/aidlc-plugins/{{PLUGIN}}"
 ls "$SRC" 2>/dev/null && diff -rq .claude/aidlc-plugins/{{PLUGIN}} "$SRC"
 ```
 
+`$SRC` stands for `<CFG>/aidlc-plugins/{{PLUGIN}}`: your shell may not keep a variable from one
+command to the next, so write the full path in place of `$SRC` in each command of this step and
+Step 3.
+
 - `$SRC` missing: `mkdir -p "<CFG>/aidlc-plugins" && cp -R .claude/aidlc-plugins/{{PLUGIN}} "$SRC"`
 - `$SRC` present, no diff output: same version, move on.
-- `$SRC` present and different: another version is installed for this user. Show the
-  `"version"` in `$SRC/.claude-plugin/plugin.json` and in this folder's, and ask the person.
-  Upgrading in place has not been measured.
+- `$SRC` present and different: read `"version"` in `$SRC/.claude-plugin/plugin.json` and in this
+  folder's `.claude-plugin/plugin.json`.
+  - The same version: show the difference and ask the person; stop on a no.
+  - Different versions (an upgrade, or going back): tell the person both versions and that this
+    replaces the copy every project of theirs installs `{{PLUGIN}}` from. On a yes, replace it whole,
+    so no file of the old version stays: `rm -rf "$SRC" && cp -R .claude/aidlc-plugins/{{PLUGIN}} "$SRC"`.
+    On a no, stop.
 
 ### Step 3 — install the plugin for this project
 
 ```bash
-claude plugin marketplace add "$SRC" --scope local
-claude plugin install {{PLUGIN}}@{{PLUGIN}} --scope local
+claude plugin marketplace list 2>/dev/null | grep -A1 ' {{PLUGIN}}$'
+claude plugin list 2>/dev/null | grep -A3 '{{PLUGIN}}@{{PLUGIN}}'
 ```
+
+- No `{{PLUGIN}}` marketplace: `claude plugin marketplace add "$SRC" --scope local`.
+- The marketplace is there: `claude plugin marketplace update {{PLUGIN}}` (it reads `$SRC` again).
+- `{{PLUGIN}}@{{PLUGIN}}` not listed with `Scope: local`: `claude plugin install {{PLUGIN}}@{{PLUGIN}} --scope local`.
+- Listed with `Scope: local`: `claude plugin update {{PLUGIN}}@{{PLUGIN}} --scope local`. Expect `updated from
+  <old> to <new>`, or `already at the latest version` when Step 2 changed nothing. Claude Code
+  refreshes its copy only when the version changes, so a same-version change never reaches it.
 
 `--scope local` writes `.claude/settings.local.json`, which AI-DLC already lists in `.gitignore`.
 Each person installs for themselves; nothing shared changes. A message that plugins installed from
@@ -103,7 +129,8 @@ AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select
 - A list without `{{PLUGIN}}`: someone chose this project's plugins explicitly, and a plugin outside
   that list is composed but stays off. Ask the person whether to add it; on a yes run
   `AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select <that list>,{{PLUGIN}}` and the first command
-  again. Note it for the install record.
+  again, and set `"selection_added": true` in the install record (Step 7). On a no, leave it
+  `false` and report `selection: left off (person said no)`.
 
 ### Step 6 — what the plugin cannot carry
 
@@ -155,8 +182,9 @@ AI-DLC's reverse engineering skips `.claude/`.
 ```
 harness: Claude Code
 plugin: {{PLUGIN}} <"version" in .claude/tools/data/plugin-compose-{{PLUGIN}}.json>
-source: <CFG>/aidlc-plugins/{{PLUGIN}} — copied | already there
-installed: local scope | already installed
+old files removed: none | <each path Step 2 deleted>
+source: <CFG>/aidlc-plugins/{{PLUGIN}} — copied | replaced (<old> → <new>) | already there
+installed: local scope | updated <old> → <new> | already installed
 compose: current, drops 0 | <the sync error>
 selection: all enabled | already listed | added | left off (<reason>)
 prerequisites: <the report from prerequisites/INSTALL.md> | none

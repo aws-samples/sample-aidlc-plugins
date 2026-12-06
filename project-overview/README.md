@@ -118,6 +118,11 @@ Re-verified on fresh 2.11.0 kiro-ide and claude trees: validate `VALID`, test
 
 ## Changes
 
+- **0.1.5** (2026-12-06): the stages and their behaviour are unchanged. The zips carry the 2026-12-05 install documents: an older version's files are deleted before sync (`FILES.txt`), Claude Code and Codex upgrade in place, the plugin selection is recorded in the install record, and each harness's document carries only its own lines.
+- **0.1.4** (2026-11-16): the stages, agent and method are unchanged. The zips carry the new install
+  documents: rendered per harness, an install record next to the plugin folder, a `REMOVE.md`, a
+  step that adds the plugin to an explicit plugin selection, and on Codex the runner skills kept out
+  of the source boundary.
 - **0.1.3** (2026-11-15), from three measured runs (Kiro CLI v3, Claude Code, Codex on AI-DLC 2.11.4):
   the digest limit is 1.5 KB (a five-sentence summary in Korean alone was 680–840 B), its heading and
   bullets stay in English; `onboard` runs only after the publish write and `already` is never read as

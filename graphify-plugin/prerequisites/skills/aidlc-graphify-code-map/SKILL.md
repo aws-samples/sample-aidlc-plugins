@@ -160,8 +160,10 @@ reads it:
 | `.../knowledge/aidlc-developer-agent/graphify-structure.<repo>.md` | the developer — hub nodes, relations, hot files, edges to confirm |
 | `.../knowledge/aidlc-product-agent/graphify-documents.<repo>.md` | the product agent — **only when the map has non-code nodes** |
 
-The last one is conditional on evidence, not configuration: the code pass emits `file_type: code`
-only, so that file appears once documents have been ingested and not before.
+The last one is conditional on evidence, not configuration: it appears when the map has any node
+that is not `file_type: code`. The code pass already turns Markdown headings into `document` nodes
+(Graphify 0.9.54: a repo whose only Markdown is `README.md` gave 18), and the semantic pass adds
+papers, images and concepts.
 
 **Inline and mob stages read every path in their inline roster as their first tool calls**, so
 anything in `aidlc-shared/` is paid by ~30 stages per run — that is why the bulk sits with the owning

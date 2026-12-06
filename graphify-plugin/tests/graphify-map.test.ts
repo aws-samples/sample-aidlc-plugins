@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 // Converter tests. Run from the plugin root: `bun test tests/`.
 // Every fixture is synthetic and built in a temp dir; no real map is read.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +10,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "graphify-map.ts");
+// Each test creates git repos and spawns the converter; bun's 5 s default timed out on a loaded
+// machine (2026-11-20).
+setDefaultTimeout(60_000);
 const root = mkdtempSync(join(tmpdir(), "graphify-map-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -233,4 +236,23 @@ test("a knowledge folder that is itself a link to outside the workspace is not w
   expect(r.status).not.toBe(0);
   expect(r.stderr + r.stdout).toContain("symbolic link");
   expect(readdirSync(outside)).toEqual([]);
+});
+
+test("coverage names the tracked files the map holds no node for, and missing tests", () => {
+  const ws = workspace("coverage");
+  const dir = repo(ws, "svc", { commit: "none" });
+  mkdirSync(join(dir, "conf"), { recursive: true });
+  writeFileSync(join(dir, "conf", "Thing.hbm.xml"), "<hibernate-mapping/>\n");
+  mkdirSync(join(dir, "src", "test"), { recursive: true });
+  writeFileSync(join(dir, "src", "test", "a.test.ts"), "test;\n");
+  writeFileSync(join(dir, "logo.png"), "x");
+  git(dir, "add", "conf", "src", "logo.png");
+  git(dir, "commit", "-q", "-m", "more");
+  expect(run(dir, "--workspace", ws, "--space", "s1").status).toBe(0);
+  const shared = readFileSync(K(ws, "aidlc-shared", "graphify-code-map.svc.md"), "utf-8");
+  expect(shared).toContain("## Coverage (counted at conversion)");
+  // src/a.ts is mapped; the mapping file and the test are not; the image is not counted at all.
+  expect(shared).toContain("| test files | 0 of 1 tracked test files — 🔴 **tests are not in this map** |");
+  expect(shared).toContain("| tracked files with no node | 2 of 3; most by extension: `.ts` 1 of 2 · `.xml` 1 of 1 |");
+  expect(shared).not.toContain(".png");
 });

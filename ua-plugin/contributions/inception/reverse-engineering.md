@@ -30,8 +30,12 @@ reused repo needs nothing here.
 - **List the candidates rather than assuming a path:**
 
 ```bash
-ls .ua/knowledge-graph.json */.ua/knowledge-graph.json 2>/dev/null
+find . -maxdepth 3 -path '*/.ua/knowledge-graph.json' -not -path './.git/*' 2>/dev/null
 ```
+
+It lists a root map and each repo's map one level down. Run it as written: in zsh
+(the macOS default) an `ls` with a `*/` pattern that matches nothing prints nothing
+at all, not even the root map.
 
 A map that is mid-build has intermediates but no finished graph. **Treat an
 unfinished map as absent.**
@@ -106,9 +110,18 @@ developer to discover rather than precomputing a file list. So say it in the bri
 taken the source snapshot. Changing a file now changes the source fingerprint, and
 under a strict guard policy publishing the CodeKB then fails with
 `CODEKB_SOURCE_CHANGED`. The durable fix (`.ua/` in each analysed repo's
-`.gitignore`, or its `.git/info/exclude`) belongs before the workflow starts. If it is missing, mention it to
-the user as a follow-up and rely on the brief above for this scan. A workspace map
-sits outside every repo, so it needs no `.gitignore` entry.
+`.gitignore`, or its `.git/info/exclude`) belongs before the workflow starts. Decide
+whether it is missing by asking git, not by reading `.gitignore`:
+
+```bash
+git -C "<repo-dir>" check-ignore -q .ua/ && echo ignored || echo not-ignored
+```
+
+`ignored` means git ignores `.ua/` through one of the two files: there is nothing to
+report. Only on `not-ignored`, mention it to the user as a follow-up and rely on the
+brief above for this scan. Put the answer in the developer's brief (`git ignores
+.ua/: yes` or `no`), so the developer does not judge it from `.gitignore` alone. A
+workspace map sits outside every repo, so it needs no `.gitignore` entry.
 
 🔴 **The map never replaces this stage.** `reverse-engineering` owns the CodeKB store,
 and that store is the only structural surface later stages consume. Never hand-write
@@ -119,7 +132,7 @@ and a hand-written one fails verification.
 truth, confirm at the source before a claim lands, cite the source file rather than
 the map, treat it as a snapshot, which repo a file describes, and which CodeKB
 artifacts a map can inform — live in
-`{{HARNESS_DIR}}/knowledge/aidlc-shared/external-code-map.md` — this plugin ships it, and
+`{{HARNESS_DIR}}/knowledge/aidlc-shared/ua-code-map-rules.md` — this plugin ships it, and
 every delegated agent on this stage already loads it through its knowledge preflight.
 This step wires WHERE and WHEN; that file says HOW.
 

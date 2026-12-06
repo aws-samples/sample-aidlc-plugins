@@ -20,14 +20,22 @@ step describes. Nothing here asks you to create one and its absence is not a gap
 **Look only at the repos Step 1 selected for a scan, from the project root.** A
 reused repo needs nothing here.
 
-- **Registered repos:** check `<repo>/graphify-out/` for each selected repo, the
-  sibling directory the scan reads.
-- **Unrecorded project-root repo:** check `graphify-out/` at the workspace root.
-- **List the candidates rather than assuming a path:**
+- **Registered repos:** read `<repo>/graphify-out/graph.json` for each selected repo,
+  the sibling directory the scan reads.
+- **Unrecorded project-root repo:** read `graphify-out/graph.json` at the workspace root.
+- **Check that file by its exact path.** The map is present when it reads and absent
+  when it does not exist. 🔴 A file-name or text search is not this check: the folder
+  is git-ignored when the repo follows the map's setup, and a search tool may skip
+  ignored or hidden paths and report "no files found" while the map is there. Read
+  the path, or list it:
 
 ```bash
-ls graphify-out/graph.json */graphify-out/graph.json 2>/dev/null
+find . -maxdepth 3 -path '*/graphify-out/graph.json' -not -path './.git/*'
 ```
+
+Use this `find` as written. Do not turn it into an `ls` with a `*/` pattern: under
+zsh (the macOS default shell) a pattern that matches nothing stops the whole
+command with "no matches found", so a map that exists at the root is not listed.
 
 A map that is mid-build has a cache directory but no `graph.json`. **Treat an
 unfinished map as absent.**
@@ -92,8 +100,18 @@ to discover rather than precomputing a file list. So say it in the brief:
 taken the source snapshot. Changing a file now changes the source fingerprint, and
 under a strict guard policy publishing the CodeKB then fails with
 `CODEKB_SOURCE_CHANGED`. The durable fix (`graphify-out/` in each analysed repo's
-`.gitignore`) belongs before the workflow starts. If it is missing, mention it to
-the user as a follow-up and rely on the brief above for this scan.
+`.gitignore`, or its `.git/info/exclude`) belongs before the workflow starts. Decide
+whether it is missing by asking git, not by reading `.gitignore`:
+
+```bash
+git -C "<repo-dir>" check-ignore -q graphify-out/ && echo ignored || echo not-ignored
+```
+
+`ignored` means git ignores `graphify-out/` through one of the two files: there is
+nothing to report. Only on `not-ignored`, mention it to the user as a follow-up and
+rely on the brief above for this scan. Put the answer in the developer's brief
+(`git ignores graphify-out/: yes` or `no`), so the developer does not judge it from
+`.gitignore` alone.
 
 ⭐ **Spend confirmation where the map says it is needed.** Every edge this tool emits
 carries a confidence tag: `EXTRACTED` means the relationship is stated in the source
@@ -121,7 +139,7 @@ and a hand-written one fails verification.
 truth, confirm at the source before a claim lands, cite the source file rather than
 the map, treat it as a snapshot, which repo a file describes, and which CodeKB
 artifacts a map can inform — live in
-`{{HARNESS_DIR}}/knowledge/aidlc-shared/external-code-map.md` — this plugin ships it, and
+`{{HARNESS_DIR}}/knowledge/aidlc-shared/graphify-code-map-rules.md` — this plugin ships it, and
 every delegated agent on this stage already loads it through its knowledge preflight.
 This step wires WHERE and WHEN; that file says HOW.
 

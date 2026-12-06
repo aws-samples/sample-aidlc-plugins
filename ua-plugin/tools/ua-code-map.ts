@@ -27,7 +27,7 @@
  * shell's `knowledge/{aidlc-shared,<agent>}/` and then `aidlc/spaces/<space>/knowledge/
  * {aidlc-shared,<agent>}/` — so they are covered too.
  *
- * The rules for USING a code map live in `aidlc-shared/external-code-map.md`, which this plugin
+ * The rules for USING a code map live in `aidlc-shared/ua-code-map-rules.md`, which this plugin
  * ships; the files this script writes carry provenance and facts only.
  *
  * Schema source of truth: Understand-Anything `packages/core/src/types.ts` — `KnowledgeGraph`
@@ -68,7 +68,7 @@ const OWNERS = [SHARED, ARCHITECT, DEVELOPER, PRODUCT];
 const fileName = (kind: string, repo: string) => `${kind}.${repo}.md`;
 
 const USE_RULES =
-  "Rules for using this: `aidlc-shared/external-code-map.md`, which every agent loads with its knowledge.";
+  "Rules for using this: `aidlc-shared/ua-code-map-rules.md`, which every agent loads with its knowledge.";
 const SNAPSHOT =
   "⚠️ A snapshot. Confirm anything you use against the source file, and cite that file — not this one.";
 const HEADING = "# External code map — ";
@@ -168,6 +168,99 @@ function freshnessRow(hash: string, head: string | null): string {
     : `🔴 **stale** — HEAD is \`${head.slice(0, 12)}\`; files changed since the map's commit are not mapped`;
 }
 
+// --- coverage ---------------------------------------------------------------
+
+/** A node's file path: `filePath`, or the path inside a `<type>:<path>:<name>` id. */
+function nodePath(n: Dict): string {
+  const p = str(n.filePath);
+  if (p) return p.replace(/^\.\//, "");
+  const m = /^[a-z_-]+:([^:]+)/.exec(str(n.id));
+  return m ? m[1].replace(/^\.\//, "") : "";
+}
+
+/** Test code by the usual folder and file names. The same folder names CodeKB drops from its index. */
+const TEST_PATH = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[^/]+$|Tests?\.java$/;
+/** A real codebase always has functions this short (accessors, one-line delegations). */
+const SHORT = 3;
+
+/** The tree's tracked text files (binaries and the map itself left out), or null when it is not a git
+ * checkout. */
+function trackedFiles(repoDir: string): string[] | null {
+  if (!existsSync(join(repoDir, ".git"))) return null;
+  const r = spawnSync("git", ["-C", repoDir, "ls-files", "-z"], { encoding: "utf-8", maxBuffer: 1 << 28 });
+  return r.status === 0 ? r.stdout.split("\0").filter((f) => f && !f.startsWith(".ua/") && !BINARY.test(f)) : null;
+}
+
+/** Binary files no code map holds; leaving them out of the count keeps the gaps that matter in view. */
+const BINARY = /\.(png|gif|jpe?g|ico|bmp|webp|svgz|mp3|mp4|wav|ogg|woff2?|ttf|otf|eot|jar|war|zip|gz|tgz|bz2|7z|pdf|class|so|dylib|dll|exe|bin)$/i;
+
+function extOf(p: string): string {
+  const b = p.slice(p.lastIndexOf("/") + 1);
+  const i = b.lastIndexOf(".");
+  return i > 0 ? b.slice(i) : "(no extension)";
+}
+
+/** What the map leaves out, counted from the map and the tree's tracked files.
+ *
+ * WHY: Understand-Anything decides itself how much to keep. A full map of one Java repo (2026-11-24)
+ * first came back with no function shorter than 10 lines and 642 of 1,470 Java files without a
+ * function node; rebuilt, it had 4,925 functions of 3 lines or fewer and 97 such files. Nothing in
+ * the map said which kind it was, and agents read a missing node as a missing method. These rows
+ * say it, so an absence in the map is not taken for an absence in the code. */
+function coverageRows(g: Dict, tracked: string[] | null, prefix: string): [string, string][] {
+  const nodes = arr(g.nodes);
+  const rel = (n: Dict) => {
+    const p = nodePath(n);
+    return prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p;
+  };
+  const rows: [string, string][] = [];
+  const fns = nodes.filter((n) => str(n.type) === "function");
+  const spans: number[] = [];
+  for (const n of fns) {
+    const lr = n.lineRange;
+    if (Array.isArray(lr) && typeof lr[0] === "number" && typeof lr[1] === "number") spans.push(lr[1] - lr[0] + 1);
+  }
+  if (!fns.length) {
+    rows.push(["function nodes", "0 — this map cannot show a function, its callers or its callees"]);
+  } else if (!spans.length) {
+    rows.push(["function nodes", `${fns.length} · no line ranges recorded, so whether short functions were kept is unknown`]);
+  } else {
+    const min = Math.min(...spans);
+    const short = spans.filter((x) => x <= SHORT).length;
+    let v = `${fns.length} · shortest ${min} line${min === 1 ? "" : "s"} · ${short} span ${SHORT} lines or fewer`;
+    if (short === 0 && fns.length >= 50) {
+      v += ` — 🔴 **no function of ${SHORT} lines or fewer**: short functions (accessors, one-line delegations) were left out of this map`;
+    }
+    rows.push(["function nodes", v]);
+    const withFn = new Set(fns.map(rel));
+    const files = nodes.filter((n) => str(n.type) === "file").map(rel);
+    rows.push(["file nodes with no function node", `${files.filter((f) => !withFn.has(f)).length} of ${files.length}`]);
+  }
+  const mapped = new Set(nodes.map(rel).filter(Boolean));
+  const testsIn = [...mapped].filter((p) => TEST_PATH.test(p)).length;
+  if (tracked) {
+    const testsAll = tracked.filter((p) => TEST_PATH.test(p)).length;
+    let v = `${testsIn} of ${testsAll} tracked test files`;
+    if (testsAll > 0 && testsIn === 0) v += " — 🔴 **tests are not in this map**";
+    rows.push(["test files", v]);
+    const absent = tracked.filter((p) => !mapped.has(p));
+    const all = tally(tracked.map(extOf));
+    const miss = new Map(tally(absent.map(extOf)));
+    const top = all
+      .filter(([e]) => (miss.get(e) ?? 0) > 0)
+      .sort((a, b) => (miss.get(b[0]) ?? 0) - (miss.get(a[0]) ?? 0) || a[0].localeCompare(b[0]))
+      .slice(0, 6)
+      .map(([e, n]) => `\`${e}\` ${miss.get(e)} of ${n}`);
+    rows.push([
+      "tracked files with no node",
+      `${absent.length} of ${tracked.length}` + (top.length ? `; most by extension: ${top.join(" · ")}` : ""),
+    ]);
+  } else {
+    rows.push(["test files", `${testsIn} in the map (tracked files unknown — not a git checkout)`]);
+  }
+  return rows;
+}
+
 /** Top-level Markdown files the map run left in `.ua/` (an onboarding guide, analysis notes). They
  * are listed by path and size only; this script does not copy or summarise them. */
 function guides(ua: string): [string, number][] {
@@ -248,6 +341,16 @@ function sharedSlice(
   }
 
   L.push("", SNAPSHOT, USE_RULES, "");
+  if (g) {
+    L.push("## Coverage (counted at conversion)", "");
+    L.push(...table(coverageRows(g, trackedFiles(repoDir), ws ? `${repo}/` : ""), ["measure", "value"]));
+    L.push(
+      "",
+      "What this map leaves out is not missing from the code. A claim that something does not exist",
+      "rests on a search of the source, never on the map (rules file, rule 7).",
+      "",
+    );
+  }
   if (langs.length || fws.length) {
     L.push("## Stack (measured by the tool)", "");
     if (langs.length) L.push(`- languages: ${langs.map((x) => `\`${x}\``).join(", ")}`);
@@ -495,12 +598,7 @@ function productSlice(repo: string, dg: Dict, graphPath = `${repo}/.ua/domain-gr
 /** The repo a node belongs to: the first segment of its file path, or of the path inside its id
  * (`file:<path>`, `function:<path>:<name>`) when the node carries no `filePath`. */
 function nodeRepo(n: Dict, repos: Set<string>): string | null {
-  let path = str(n.filePath);
-  if (!path) {
-    const m = /^[a-z_-]+:([^:]+)/.exec(str(n.id));
-    path = m ? m[1] : "";
-  }
-  const first = path.replace(/^\.\//, "").split("/")[0];
+  const first = nodePath(n).split("/")[0];
   return repos.has(first) ? first : null;
 }
 

@@ -19,9 +19,12 @@ install what the plugin cannot carry.
 
 Rules for every step:
 
-- **Never overwrite, never delete.** When something with the same name exists and differs, show
-  the difference and ask the person.
+- **Never overwrite, never delete**, except where Step 2 says so (an older version's files in this
+  plugin's own folders). When something else with the same name exists and differs, show the
+  difference and ask the person.
 - **Outside this folder, change only what the steps name.**
+- **Before the first write to a file outside this folder, check whether it exists** (`ls <file>`).
+  A file that did not exist goes into the install record's `files_created` (Step 8).
 - **Install no tool the steps do not name.** No step needs Python or Node; read files with `cat`
   or your own file reader. AI-DLC's native install brings neither, and on a new Mac `python3`
   opens an install dialog.
@@ -40,7 +43,7 @@ aidlc doctor 2>&1 | tail -1        # note the problem count
 
 - Not `codex`: this zip is for Codex. Stop and tell the person which zip matches their tool.
 - `aidlc` or `codex` not found: stop and say so.
-- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.4. Tell the person and ask whether
+- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.5. Tell the person and ask whether
   to continue.
 - Tell the person the plugin will be installed for every Codex project of theirs, and ask before
   going on. Ask too whether an intent is in progress, even when the files show none (they may have a
@@ -56,6 +59,16 @@ codex plugin list 2>/dev/null | grep -E '^(ua|graphify)-plugin@'
 
 ### Step 2 — copy this folder to the user's plugin sources
 
+**Leftovers first.** Unzipping over an older version keeps the files it no longer has, and they
+would be installed with the new ones. `FILES.txt` lists every file of this version:
+
+```bash
+(cd .codex/aidlc-plugins/{{PLUGIN}} && find . -type f | sed 's|^\./||' | sort | comm -23 - <(sort FILES.txt))
+```
+
+Each path it prints is a file of an older version: delete it (`rm ".codex/aidlc-plugins/{{PLUGIN}}/<path>"`)
+and name it in the report. It prints nothing on a fresh unzip.
+
 Codex keeps one source folder per marketplace name for the whole user and refuses a second one.
 Keep that source where it outlives this project:
 
@@ -65,23 +78,33 @@ ls "$SRC" 2>/dev/null && diff -rq .codex/aidlc-plugins/{{PLUGIN}} "$SRC"
 codex plugin marketplace list 2>/dev/null | grep -A1 '{{PLUGIN}}'
 ```
 
+`$SRC` stands for `<CX>/aidlc-plugins/{{PLUGIN}}`: your shell may not keep a variable from one
+command to the next, so write the full path in place of `$SRC` in each command of this step and
+Step 3.
+
 - `$SRC` missing: `mkdir -p "<CX>/aidlc-plugins" && cp -R .codex/aidlc-plugins/{{PLUGIN}} "$SRC"`
 - `$SRC` present, no diff output: same version, move on.
-- `$SRC` present and different: another version is installed for this user. Show the `"version"`
-  in `$SRC/.codex-plugin/plugin.json` and in this folder's, and ask the person. Upgrading in place
-  has not been measured.
+- `$SRC` present and different: read `"version"` in `$SRC/.codex-plugin/plugin.json` and in this
+  folder's `.codex-plugin/plugin.json`.
+  - The same version: show the difference and ask the person; stop on a no.
+  - Different versions (an upgrade, or going back): tell the person both versions and that Codex
+    installs a plugin for the user, so every AI-DLC project of theirs composes the new version at
+    its next session start. On a yes, replace the copy whole, so no file of the old version stays:
+    `rm -rf "$SRC" && cp -R .codex/aidlc-plugins/{{PLUGIN}} "$SRC"`. On a no, stop.
 - A `{{PLUGIN}}` marketplace already registered from another folder: show it and ask. Codex will
   refuse the add in Step 3 until that one is removed, and removing it is the person's decision.
 
 ### Step 3 — install the plugin
 
-Skip what is already done:
-
 ```bash
-codex plugin list 2>/dev/null | grep '^{{PLUGIN}}@{{PLUGIN}}'   # "installed, enabled" → skip this step
-codex plugin marketplace add "$SRC"
-codex plugin add {{PLUGIN}}@{{PLUGIN}}
+codex plugin marketplace list 2>/dev/null | grep -A1 '{{PLUGIN}}'
+codex plugin list 2>/dev/null | grep '^{{PLUGIN}}@{{PLUGIN}}'
 ```
+
+- No `{{PLUGIN}}` marketplace: `codex plugin marketplace add "$SRC"`. Registered from `$SRC`: leave it.
+- Not listed, or Step 2 replaced `$SRC`: `codex plugin add {{PLUGIN}}@{{PLUGIN}}`. It copies `$SRC` into
+  Codex's cache again, so the new version replaces the old one there.
+- `installed, enabled` with the version of this folder, and Step 2 changed nothing: skip.
 
 Expect `Installed plugin root: <CX>/plugins/cache/{{PLUGIN}}/{{PLUGIN}}/<version>`.
 
@@ -121,7 +144,8 @@ AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select
 - A list without `{{PLUGIN}}`: someone chose this project's plugins explicitly, and a plugin outside
   that list is composed but stays off. Ask the person whether to add it; on a yes run
   `AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select <that list>,{{PLUGIN}}` and the first command
-  again. Note it for the install record.
+  again, and set `"selection_added": true` in the install record (Step 8). On a no, leave it
+  `false` and report `selection: left off (person said no)`.
 
 ### Step 6 — keep the plugin's runners out of the code scan
 
@@ -147,7 +171,7 @@ and nothing that was there before:
   "date": "<YYYY-MM-DD>",
   "selection_added": false,
   "skills": [{"name": "<name>", "path": "<path>", "source": "<repo>@<commit> | bundled", "status": "installed | already present"}],
-  "mcp": [{"name": "<name>", "where": "<file, or claude mcp local scope>", "status": "added | already present"}],
+  "mcp": [{"name": "<name>", "where": "<file>", "status": "added | already present"}],
   "lines": [{"file": "<file>", "added": "<the exact line or entry>"}],
   "files_created": ["<a file this install created>"]
 }
@@ -180,8 +204,9 @@ next to the install record. It is not project code: AI-DLC's reverse engineering
 ```
 harness: Codex
 plugin: {{PLUGIN}} <"version" in .codex/tools/data/plugin-compose-{{PLUGIN}}.json>
-source: <CX>/aidlc-plugins/{{PLUGIN}} — copied | already there
-installed: for this user | already installed
+old files removed: none | <each path Step 2 deleted>
+source: <CX>/aidlc-plugins/{{PLUGIN}} — copied | replaced (<old> → <new>) | already there
+installed: for this user | updated <old> → <new> | already installed
 compose: current, drops 0 | <the sync error>
 selection: all enabled | already listed | added | left off (<reason>)
 runners kept out of the scan: added | declined | none

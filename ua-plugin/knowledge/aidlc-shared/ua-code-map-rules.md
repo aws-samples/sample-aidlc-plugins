@@ -19,7 +19,7 @@ Look only at the repos this work is about, from the project root.
 - List the candidates rather than assuming a path:
 
 ```bash
-ls .ua/knowledge-graph.json */.ua/knowledge-graph.json 2>/dev/null
+find . -maxdepth 3 -path '*/.ua/knowledge-graph.json' -not -path './.git/*' 2>/dev/null
 ```
 
 A map that is mid-build has intermediates but no finished graph. Treat an
@@ -76,6 +76,30 @@ first heading name the repo**:
    and the store is the only structural surface later stages consume. Never
    hand-write store artifacts from a map — the store's freshness fingerprint is
    minted by the tool, and a hand-written one fails verification.
+7. **A missing result is not a missing thing.** The map leaves parts of the code out
+   ("What it leaves out" below; the orientation file counts it under "Coverage"), so a node it lacks, a caller it does not list or an
+   empty answer proves nothing. Before you write that something does not exist ("no caller",
+   "not used", "no test covers it", "nothing else reads this"), search the local source for it,
+   tests and configuration included (`git grep -n <name>` or your search tool), and say what you
+   searched. The map may add candidates to what you found by reading; it never removes one.
+
+## What it leaves out
+
+Understand-Anything decides on each run how much of the code it keeps, and nothing in the map
+says so. The orientation file's **Coverage** rows count it at conversion time:
+
+- **function nodes**: how many, the shortest one, and how many span 3 lines or fewer. 🔴 "no
+  function of 3 lines or fewer" means accessors, constructors and one-line delegations were left
+  out: a method missing from the map is expected, so open the file. Measured on one Java repo
+  (2026-11-24): the first full map kept no function under 10 lines and had 642 of 1,470 Java
+  files without a function node; rebuilt, it held 4,925 functions of 3 lines or fewer.
+- **file nodes with no function node**: files the map knows only as a whole.
+- **test files**: test code is in the map only when the run included it. 🔴 "tests are not in
+  this map" means no test caller can come from it.
+- **tracked files with no node**, by extension: what the run skipped or did not parse
+  (configuration, templates, scripts).
+
+An older orientation file without these rows: treat the coverage as unknown.
 
 ## What it can inform
 

@@ -17,9 +17,12 @@ composes it from here. The steps below compose it and then install what the plug
 
 Rules for every step:
 
-- **Never overwrite, never delete.** When something with the same name exists and differs, show
-  the difference and ask the person.
+- **Never overwrite, never delete**, except where Step 2 says so (an older version's files in this
+  plugin's folder). When something else with the same name exists and differs, show the
+  difference and ask the person.
 - **Outside this folder, change only what the steps name.**
+- **Before the first write to a file outside this folder, check whether it exists** (`ls <file>`).
+  A file that did not exist goes into the install record's `files_created` (Step 6).
 - **Install no tool the steps do not name.** No step needs Python or Node; read files with `cat`
   or your own file reader. AI-DLC's native install brings neither.
 - **Never edit `.opencode/agents/aidlc*` or `.opencode/plugin/`.** They are AI-DLC's.
@@ -55,6 +58,17 @@ ls -d .aidlc/aidlc-plugins/*/ 2>/dev/null
 
 ### Step 2 — compose it into AI-DLC
 
+**Leftovers first.** Unzipping over an older version keeps the files it no longer has, and sync
+would install them with the new ones. `FILES.txt` lists every file of this version:
+
+```bash
+(cd .aidlc/aidlc-plugins/{{PLUGIN}} && find . -type f | sed 's|^\./||' | sort | comm -23 - <(sort FILES.txt))
+```
+
+Each path it prints is a file of an older version: delete it (`rm ".aidlc/aidlc-plugins/{{PLUGIN}}/<path>"`)
+and name it in the report. It prints nothing on a fresh unzip. The sync below then takes out
+whatever an earlier sync installed from those files.
+
 ```bash
 aidlc engine plugin sync --harness-dir .aidlc --plugin-root ./.aidlc/aidlc-plugins/{{PLUGIN}}
 AIDLC_HARNESS_DIR=.aidlc aidlc engine plugin list
@@ -80,7 +94,8 @@ AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select
 - A list without `{{PLUGIN}}`: someone chose this project's plugins explicitly, and a plugin outside
   that list is composed but stays off. Ask the person whether to add it; on a yes run
   `AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select <that list>,{{PLUGIN}}` and the first command
-  again. Note it for the install record.
+  again, and set `"selection_added": true` in the install record (Step 6). On a no, leave it
+  `false` and report `selection: left off (person said no)`.
 
 ### Step 4 — keep the plugin's agents out of AI-DLC's code scan
 
@@ -133,6 +148,7 @@ through git, committing this folder gives everyone the plugin.
 ```
 harness: {{PRODUCT}}
 plugin: {{PLUGIN}} <"version" in .aidlc/tools/data/plugin-compose-{{PLUGIN}}.json>
+old files removed: none | <each path Step 2 deleted>
 compose: composed, drops 0 | <the sync error>
 selection: all enabled | already listed | added | left off (<reason>)
 agents excluded: <the lines added to .aidlc-source-paths.json> | none needed | declined

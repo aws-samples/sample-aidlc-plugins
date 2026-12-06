@@ -67,6 +67,24 @@ first heading name the repo**:
    store, and the store is the only structural surface later stages consume.
    Never hand-write store artifacts from a map — the store's freshness
    fingerprint is minted by the tool, and a hand-written one fails verification.
+7. **A missing result is not a missing thing.** The map leaves parts of the code out
+   ("What it leaves out" below; the orientation file counts it under "Coverage"), so a node it lacks, a caller it does not list or an
+   empty answer proves nothing. Before you write that something does not exist ("no caller",
+   "not used", "no test covers it", "nothing else reads this"), search the local source for it,
+   tests and configuration included (`git grep -n <name>` or your search tool), and say what you
+   searched. The map may add candidates to what you found by reading; it never removes one.
+
+## What it leaves out
+
+The code pass parses the source files of the languages it knows. Configuration and templates
+mostly get no node, so wiring that lives there (ORM mapping files, Spring XML, properties,
+YAML, view templates) has no node and no edge. Measured on one Java repo (2026-11-25): the map
+held 13 of its 236 XML files (all `pom.xml`), none of its 20 Hibernate mapping files and none
+of its 32 `.properties` files. Paths in `.graphifyignore` are left out by the person's choice.
+
+The orientation file's **Coverage** rows count it for this repo at conversion time: test files
+in the map, and tracked files with no node, by extension. An older orientation file without
+these rows: treat the coverage as unknown.
 
 ## Spend the confirmation where it is needed
 

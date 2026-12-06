@@ -55,6 +55,7 @@ TARGETS = {
 REMOVE_TEMPLATES = {"claude": "remove-claude-code.md", "codex": "remove-codex.md",
                     "kiro": "remove-kiro.md", "kiro-v2": "remove-kiro.md",
                     "opencode": "remove-opencode.md"}
+FILE_LIST = "FILES.txt"  # in the plugin folder: one path per line, relative to it
 
 
 def manifest(root: Path) -> tuple[str, str]:
@@ -150,10 +151,14 @@ def requires_summary(req: dict | None, harness: str, root: Path) -> str:
     parts = [f"the skill folder `{S}/{s['name']}`" for s in (req or {}).get("skills", [])]
     parts += [f"the MCP server `{m['name']}`" for m in (req or {}).get("mcp", [])]
     if harness == "codex":
-        names = [s["name"] for s in (req or {}).get("skills", [])] + prereqs.runner_names(root)
+        skills = [s["name"] for s in (req or {}).get("skills", [])]
+        names = skills + prereqs.runner_names(root)
         if names:
-            parts.append("`.aidlc-source-paths.json` exclude entries (and `.gitignore` lines) for "
+            parts.append("`.aidlc-source-paths.json` exclude entries for "
                          + ", ".join(f"`.agents/skills/{n}`" for n in names))
+        not_aidlc = [n for n in skills if not n.startswith("aidlc")]
+        if not_aidlc:
+            parts.append("`.gitignore` lines for " + ", ".join(f"`/.agents/skills/{n}/`" for n in not_aidlc))
     if harness == "opencode" and prereqs.agent_names(root):
         parts.append("`.aidlc-source-paths.json` exclude entries for "
                      + ", ".join(f"`.opencode/agents/{n}.md`" for n in prereqs.agent_names(root)))
@@ -221,6 +226,10 @@ def stage(root: Path, harness: str, tools: Path, work: Path, zip_file: str) -> P
         render_doc(TARGETS[harness][1], root, harness, name, version, zip_file, req), encoding="utf-8")
     (folder / "REMOVE.md").write_text(
         render_doc(REMOVE_TEMPLATES[harness], root, harness, name, version, zip_file, req), encoding="utf-8")
+    # Every file of this version, so an install over an older unzip can tell which files are
+    # leftovers (unzip never deletes; measured 12-05: a renamed rules file got composed twice).
+    files = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+    (folder / FILE_LIST).write_text("\n".join(sorted(files + [FILE_LIST])) + "\n", encoding="utf-8")
     return tree
 
 
