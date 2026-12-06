@@ -90,7 +90,22 @@ Install from the zip as in the root README ("Distribute"). Nothing here needs
 
 ## With visual-mockups
 
-Both write HTML from the mockups: visual-mockups a preview at rough-mockups and
-refined-mockups, this plugin one clickable prototype after refined-mockups. They
-compose side by side but do not know about each other, so a project carrying
-both gets both files.
+They compose in one tree without conflict (synced together, measured). In the
+`requirements-handoff-po` scope a project carrying both gets two HTML files with
+different jobs: visual-mockups' design preview (or Figma page) at the
+rough-mockups and refined-mockups gates, and this plugin's clickable flow
+prototype after refined-mockups. Neither plugin reads the other's output:
+
+- the prototype does not read `visual-mockups-ref-refined`, so a change made on
+  the Figma page or the preview HTML does not reach the prototype; the prototype
+  follows its own visual rules, taking only the accent colour and the font from
+  `design-system-mapping.md` when that file names them;
+- the development request does not attach the visual, only the prototype;
+- visual-mockups' code-generation fragment does not run, because this scope has
+  no code-generation.
+
+Running the scope with both installed has not been measured.
+
+## Changes
+
+- **0.2.6** (2026-12-06): the stages and their behaviour are unchanged. The zips carry the 2026-12-05 install documents: an older version's files are deleted before sync (`FILES.txt`), Claude Code and Codex upgrade in place, the plugin selection is recorded in the install record, and each harness's document carries only its own lines.

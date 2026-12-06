@@ -111,7 +111,7 @@ def _skills_block(req: dict, group: str, harness: str, plugin: str) -> str:
             f"**{names}**, fetched from `{repo}` at commit `{commit[:12]}` (not shipped in this folder):",
             "",
             "```bash",
-            'SRC="$(mktemp -d)"        # no argument: the system\'s temporary directory, outside the project',
+            'SRC="$(mktemp -d)" && echo "$SRC"   # no argument: the system\'s temporary directory, outside the project',
             f'git clone --quiet --filter=blob:none --no-checkout {repo} "$SRC/repo"',
             f'git -C "$SRC/repo" sparse-checkout set {paths}',
             f'git -C "$SRC/repo" checkout --quiet {commit}',
@@ -123,6 +123,8 @@ def _skills_block(req: dict, group: str, harness: str, plugin: str) -> str:
             "",
             "- Every printed hash must equal its `expect` value. One that differs means the content is not",
             "  what this version was measured with: copy nothing from this fetch, and report it.",
+            "- Your shell may not keep `$SRC` from one command to the next: write the path the first line",
+            "  printed in place of `$SRC` in every later command, here and below.",
             "- `git` is missing or the clone fails: skip these skills, say why, and go on.",
             f"- Your tool cannot write outside the project: use `SRC={H}/aidlc-plugins/{plugin}/.fetch` instead",
             "  (inside the harness directory, which AI-DLC's code scan skips). Never put it anywhere else in",
@@ -196,7 +198,7 @@ def _mcp_block(req: dict, group: str, harness: str, plugin: str) -> str:
                 "```",
                 "",
                 "Do not edit the project's `.mcp.json`: a server there enters AI-DLC's source boundary. An",
-                f"`{n}` entry already in `.mcp.json` counts as present; leave it. A `{n}` already",
+                f"entry `{n}` already in `.mcp.json` counts as present; leave it. If `{n}` is already",
                 "registered with a different URL: show both and ask the person.",
                 "",
             ]
@@ -218,9 +220,10 @@ def _mcp_block(req: dict, group: str, harness: str, plugin: str) -> str:
             out += [
                 f"**`{n}`**, in the project-root `opencode.json` (or `opencode.jsonc`), under `\"mcp\"`. First",
                 f"look for `{n}` there and in `~/.config/opencode/opencode.json` (`cat` each; a missing",
-                f"person file is fine). A `{n}` in the person's file already reaches this project: say so and",
-                "add no second one. Otherwise add this one key with your file tool, creating `\"mcp\"` if the",
-                "file has none, and change nothing else:",
+                f"person file is fine). An entry `{n}` in the person's file already reaches this project: say",
+                "so and add no second one. Otherwise add this one key with your file tool, creating `\"mcp\"` if the",
+                "file has none, and change nothing else. When you created `\"mcp\"`, write this server's `where` in",
+                "the install record as `opencode.json, created \"mcp\"`:",
                 "",
                 "```json",
                 f'"{n}": {{"type": "remote", "url": "{url}"}}',
@@ -239,7 +242,7 @@ def _mcp_block(req: dict, group: str, harness: str, plugin: str) -> str:
         else:
             out += [
                 f"**`{n}`**, in `.kiro/settings/mcp.json`. First look in `.kiro/settings/mcp.json` and",
-                f"`~/.kiro/settings/mcp.json` (`cat` each; a missing file is fine). A `{n}` in the person's",
+                f"`~/.kiro/settings/mcp.json` (`cat` each; a missing file is fine). An entry `{n}` in the person's",
                 "`~/.kiro/settings/mcp.json` already reaches this project: say so and add no second one.",
                 "Otherwise add it through Kiro's own command:",
                 "",
@@ -314,8 +317,9 @@ def _mcp_block(req: dict, group: str, harness: str, plugin: str) -> str:
             "",
         ]
     out += [
-        "For the install record, note each server: its name, where it went (the file, or `claude mcp,"
-        + " local scope`), and whether you added it or it was already present.",
+        "For the install record, note each server: its name, where it went ("
+        + ("the file, or `claude mcp, local scope`" if harness == "claude" else "the file")
+        + "), and whether you added it or it was already present.",
     ]
     return "\n".join(out)
 

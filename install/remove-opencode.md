@@ -87,7 +87,7 @@ For each entry with status `installed` or `added`:
 - **A skill:** delete its folder (`rm -rf <path>`; the path is under `.aidlc/skills/`).
 - **An MCP server:** remove that one key from `"mcp"` in the project-root `opencode.json` (or
   `opencode.jsonc`), change nothing else, and read the file back. When `"mcp"` is then empty and
-  it was not in the file before the install, remove the empty `"mcp": {}` too.
+  the entry's `where` says `created "mcp"`, remove the empty `"mcp": {}` too; otherwise leave it.
 - **A line:** remove exactly that line or entry from its file (`.aidlc-source-paths.json`), and read
   the file back. When `.aidlc-source-paths.json` is then down to `"version"` and an empty
   `"exclude"` list (no `"paths"`, no other entry), delete the whole file only when the install
@@ -122,7 +122,8 @@ doctor: <before> → <after> problems
 Then tell the person:
 
 - This project now has an explicit plugin list (`select` keeps one once it has been set). A plugin
-  installed later with its own INSTALL.md adds itself to that list.
+  installed later with its own INSTALL.md asks to be added to that list; on a no it is composed
+  but stays off.
 - If doctor warns `Hook failures … review-freeze … "State file not found"`: in a project with no
   intent, AI-DLC's review-freeze hook records one for each file the agent deletes after `select`.
   It is a warning, not a problem, and it clears 24 hours after the last one.

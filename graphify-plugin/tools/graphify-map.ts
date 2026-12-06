@@ -26,7 +26,7 @@
  * {aidlc-shared,<agent>}/` — so they are covered too. Anchor on that sentinel, not on a heading
  * title: the heading that used to carry this was renamed, and the load is no longer conditional.
  *
- * The rules for USING a code map live in `aidlc-shared/external-code-map.md`, which this plugin
+ * The rules for USING a code map live in `aidlc-shared/graphify-code-map-rules.md`, which this plugin
  * ships as knowledge; the files this script writes carry provenance and facts only.
  *
  * Schema source of truth: measured from Graphify 0.9.54's own output, not from its prose docs —
@@ -67,7 +67,7 @@ const OWNERS = [SHARED, ARCHITECT, DEVELOPER, PRODUCT];
 const fileName = (kind: string, repo: string) => `${kind}.${repo}.md`;
 
 const USE_RULES =
-  "Rules for using this: `aidlc-shared/external-code-map.md`, which every agent loads with its knowledge.";
+  "Rules for using this: `aidlc-shared/graphify-code-map-rules.md`, which every agent loads with its knowledge.";
 const SNAPSHOT =
   "⚠️ A snapshot. Confirm anything you use against the source file, and cite that file — not this one.";
 
@@ -255,6 +255,55 @@ function freshnessRow(hash: string, head: string | null): string {
     : `🔴 **stale** — HEAD is \`${head.slice(0, 12)}\`; files changed since the map's commit are not mapped`;
 }
 
+// --- coverage ---------------------------------------------------------------
+
+/** Test code by the usual folder and file names. The same folder names CodeKB drops from its index. */
+const TEST_PATH = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[^/]+$|Tests?\.java$/;
+/** Binary files no code map holds; leaving them out of the count keeps the gaps that matter in view. */
+const BINARY = /\.(png|gif|jpe?g|ico|bmp|webp|svgz|mp3|mp4|wav|ogg|woff2?|ttf|otf|eot|jar|war|zip|gz|tgz|bz2|7z|pdf|class|so|dylib|dll|exe|bin)$/i;
+
+/** The tree's tracked text files (binaries and the map itself left out), or null when it is not a git
+ * checkout. */
+function trackedFiles(repoDir: string): string[] | null {
+  if (!existsSync(join(repoDir, ".git"))) return null;
+  const r = spawnSync("git", ["-C", repoDir, "ls-files", "-z"], { encoding: "utf-8", maxBuffer: 1 << 28 });
+  return r.status === 0
+    ? r.stdout.split("\0").filter((f) => f && !f.startsWith("graphify-out/") && !BINARY.test(f))
+    : null;
+}
+
+const extLabel = (p: string): string => (ext(p) ? `.${ext(p)}` : "(no extension)");
+
+/** What the map leaves out, counted from the map and the tree's tracked files.
+ *
+ * WHY: the code pass parses the languages it knows and nothing else. On one Java repo (2026-11-25)
+ * the map held 13 of 236 XML files (all `pom.xml`), none of its 20 Hibernate mapping files and none
+ * of its 32 `.properties` files — so wiring that lives in configuration had no node and no edge,
+ * and the map gave no sign of it. These rows say it, so an absence in the map is not taken for an
+ * absence in the code. */
+function coverageRows(g: Graph, repoDir: string, tracked: string[] | null): [string, string][] {
+  const root = `${resolve(repoDir)}${sep}`;
+  const rel = (p: string) => (p.startsWith(root) ? p.slice(root.length) : p.replace(/^\.\//, ""));
+  const mapped = new Set(g.nodes.map((n) => rel(str(n.source_file))).filter(Boolean));
+  const testsIn = [...mapped].filter((p) => TEST_PATH.test(p)).length;
+  if (!tracked) return [["test files", `${testsIn} in the map (tracked files unknown — not a git checkout)`]];
+  const testsAll = tracked.filter((p) => TEST_PATH.test(p)).length;
+  let t = `${testsIn} of ${testsAll} tracked test files`;
+  if (testsAll > 0 && testsIn === 0) t += " — 🔴 **tests are not in this map**";
+  const absent = tracked.filter((p) => !mapped.has(p));
+  const all = tally(tracked.map(extLabel));
+  const miss = new Map(tally(absent.map(extLabel)));
+  const top = all
+    .filter(([e]) => (miss.get(e) ?? 0) > 0)
+    .sort((a, b) => (miss.get(b[0]) ?? 0) - (miss.get(a[0]) ?? 0) || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([e, n]) => `\`${e}\` ${miss.get(e)} of ${n}`);
+  return [
+    ["test files", t],
+    ["tracked files with no node", `${absent.length} of ${tracked.length}` + (top.length ? `; most by extension: ${top.join(" · ")}` : "")],
+  ];
+}
+
 // --- shared slice -----------------------------------------------------------
 
 function sharedSlice(
@@ -286,6 +335,15 @@ function sharedSlice(
     ["provenance", "value"],
   ));
   L.push("", SNAPSHOT, USE_RULES, "");
+
+  L.push("## Coverage (counted at conversion)", "");
+  L.push(...table(coverageRows(g, repoDir, trackedFiles(repoDir)), ["measure", "value"]));
+  L.push(
+    "",
+    "What this map leaves out is not missing from the code. A claim that something does not exist",
+    "rests on a search of the source, never on the map (rules file, rule 7).",
+    "",
+  );
 
   L.push("## Stack (derived from the paths the tool recorded)", "");
   L.push(
@@ -452,8 +510,9 @@ function developerSlice(repo: string, g: Graph): string[] {
 
 /** Non-code nodes, when the map has any.
  *
- * Graphify's AST pass emits `file_type: code` only. Documents, papers, images and rationale nodes
- * appear when the tool's semantic pass ran over prose. So this slice is conditional on evidence,
+ * Graphify's AST pass emits `code` nodes and `document` nodes from Markdown headings (0.9.54:
+ * spring-petclinic's README.md gave 18). Papers, images and rationale nodes appear when the tool's
+ * semantic pass ran over prose. So this slice is conditional on evidence,
  * not on configuration: with a code-only map it returns empty and no file is written. */
 function productSlice(repo: string, g: Graph): string[] {
   const nonCode = g.nodes.filter((n) => str(n.file_type) !== "code");

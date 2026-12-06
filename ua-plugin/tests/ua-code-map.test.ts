@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 // Converter tests. Run from the plugin root: `bun test tests/`.
 // Every fixture is synthetic and built in a temp dir; no real map is read.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +10,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "ua-code-map.ts");
+// Each test creates git repos and spawns the converter; bun's 5 s default timed out on a loaded
+// machine (2026-11-20).
+setDefaultTimeout(60_000);
 const root = mkdtempSync(join(tmpdir(), "ua-code-map-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -334,4 +337,46 @@ test("record-heads does not write through a link at .ua/repo-heads.json", () => 
   expect(r.status).not.toBe(0);
   expect(r.stderr + r.stdout).toContain("symbolic link");
   expect(existsSync(join(outside, "planted.json"))).toBe(false);
+});
+
+/** Rewrite a repo's map with `n` function nodes of `span` lines each in `src/a.ts`. */
+function withFunctions(dir: string, n: number, span: number, tag = "f"): void {
+  const p = join(dir, ".ua", "knowledge-graph.json");
+  const g = JSON.parse(readFileSync(p, "utf-8"));
+  for (let i = 0; i < n; i++) {
+    g.nodes.push({ id: `function:src/a.ts:${tag}${i}`, type: "function", name: `${tag}${i}`, filePath: "src/a.ts", lineRange: [i * 20 + 1, i * 20 + span], summary: "", tags: [], complexity: "simple" });
+  }
+  writeFileSync(p, JSON.stringify(g));
+}
+
+test("coverage flags a map that kept no short function, and not one that did", () => {
+  const ws = workspace("coverage");
+  const cut = repo(ws, "cut");
+  withFunctions(cut, 60, 10);
+  const full = repo(ws, "full");
+  withFunctions(full, 59, 10);
+  withFunctions(full, 1, 1, "g");
+  expect(run(cut, full, "--workspace", ws, "--space", "s1").status).toBe(0);
+  const a = readFileSync(K(ws, "aidlc-shared", "ua-code-map.cut.md"), "utf-8");
+  expect(a).toContain("| function nodes | 60 · shortest 10 lines · 0 span 3 lines or fewer — 🔴 **no function of 3 lines or fewer**");
+  const b = readFileSync(K(ws, "aidlc-shared", "ua-code-map.full.md"), "utf-8");
+  expect(b).toContain("| function nodes | 60 · shortest 1 line · 1 span 3 lines or fewer |");
+  expect(b).not.toContain("no function of 3 lines or fewer");
+});
+
+test("coverage names tracked files without a node, and says when tests are missing", () => {
+  const ws = workspace("coverage2");
+  const dir = repo(ws, "svc");
+  mkdirSync(join(dir, "src", "test"), { recursive: true });
+  writeFileSync(join(dir, "src", "test", "a.test.ts"), "test;\n");
+  writeFileSync(join(dir, "src", "Thing.hbm.xml"), "<hibernate-mapping/>\n");
+  writeFileSync(join(dir, "logo.png"), "x");
+  git(dir, "add", "src", "logo.png");
+  git(dir, "commit", "-q", "-m", "more");
+  expect(run(dir, "--workspace", ws, "--space", "s1").status).toBe(0);
+  const s = readFileSync(K(ws, "aidlc-shared", "ua-code-map.svc.md"), "utf-8");
+  expect(s).toContain("| function nodes | 0 — this map cannot show a function, its callers or its callees |");
+  expect(s).toContain("| test files | 0 of 1 tracked test files — 🔴 **tests are not in this map** |");
+  expect(s).toContain("| tracked files with no node | 2 of 3; most by extension: `.ts` 1 of 2 · `.xml` 1 of 1 |");
+  expect(s).not.toContain(".png");
 });

@@ -16,14 +16,17 @@ it from here. The steps below compose it and then install what the plugin cannot
 
 Rules for every step:
 
-- **Never overwrite, never delete.** When something with the same name exists and differs, show
-  the difference and ask the person.
+- **Never overwrite, never delete**, except where Step 2 says so (an older version's files in this
+  plugin's folder). When something else with the same name exists and differs, show the
+  difference and ask the person.
 - **Outside this folder, change only what the steps name.**
+- **Before the first write to a file outside this folder, check whether it exists** (`ls <file>`).
+  A file that did not exist goes into the install record's `files_created` (Step 5).
 - **Install no tool the steps do not name.** No step needs Python or Node; read files with `cat`
   or your own file reader. AI-DLC's native install brings neither, and on a new Mac `python3`
   opens an install dialog.
-- **Never edit `.kiro/agents/aidlc*` yourself.** AI-DLC's hook refuses it; when a step needs it,
-  the person makes the edit.
+- **Never edit `.kiro/agents/aidlc*`**, and do not ask the person to. AI-DLC's hook refuses it, and
+  no step needs it.
 - `<project>` is the absolute project root. Run every command from `<project>`.
 - Report in the Step 8 format at the end.
 
@@ -42,7 +45,7 @@ aidlc doctor 2>&1 | tail -1        # note the problem count
   harness `aidlc config` set up for this project. (From 2.11.4, `aidlc config --harness kiro` sets
   up `kiro-ide` and `--harness kiro-v2` sets up `kiro`; harness.json keeps these names.)
 - `aidlc` not found: stop and say so.
-- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.4. Tell the person and ask whether
+- `aidlc` older than 2.11.2: this procedure was measured on 2.11.2 to 2.11.5. Tell the person and ask whether
   to continue.
 - Ask the person whether an intent is in progress, even when the files show none (they may have a
   session open elsewhere). Installing changes the stages; between intents is safest.
@@ -57,6 +60,17 @@ ls -d .kiro/aidlc-plugins/*/ 2>/dev/null
 
 ### Step 2 — compose it into AI-DLC
 
+**Leftovers first.** Unzipping over an older version keeps the files it no longer has, and sync
+would install them with the new ones. `FILES.txt` lists every file of this version:
+
+```bash
+(cd .kiro/aidlc-plugins/{{PLUGIN}} && find . -type f | sed 's|^\./||' | sort | comm -23 - <(sort FILES.txt))
+```
+
+Each path it prints is a file of an older version: delete it (`rm ".kiro/aidlc-plugins/{{PLUGIN}}/<path>"`)
+and name it in the report. It prints nothing on a fresh unzip. The sync below then takes out
+whatever an earlier sync installed from those files.
+
 ```bash
 AIDLC_PLUGIN_ROOT="<project>/.kiro/aidlc-plugins/{{PLUGIN}}" AIDLC_PROJECT_DIR="<project>" \
   AIDLC_HARNESS_DIR=.kiro aidlc engine plugin sync
@@ -67,8 +81,11 @@ find .kiro -name '*.drops'
 
 Expect `plugin sync complete: 1 plugin(s)`, the plugin listed with its version under `COMPOSED`
 (`not compared: no host plugin list` is normal on Kiro), the compose record present, and no
-`.drops` file. On the `kiro-ide` harness the zip's own hook may already have composed the plugin at
-this session's first prompt; sync then reports the same and changes nothing.
+`.drops` file.
+<!-- harness: kiro -->
+The zip's own hook may already have composed the plugin at this session's first prompt, before
+the leftovers were deleted; sync then reports the same plugin and removes what they brought in.
+<!-- /harness -->
 
 If sync exits non-zero, show its last lines and stop. Sync is a transaction: one dropped
 contribution rolls the whole sync back, so nothing half-applied is left behind.
@@ -84,7 +101,8 @@ AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select
 - A list without `{{PLUGIN}}`: someone chose this project's plugins explicitly, and a plugin outside
   that list is composed but stays off. Ask the person whether to add it; on a yes run
   `AIDLC_HARNESS_DIR={{H}} aidlc engine plugin select <that list>,{{PLUGIN}}` and the first command
-  again. Note it for the install record.
+  again, and set `"selection_added": true` in the install record (Step 5). On a no, leave it
+  `false` and report `selection: left off (person said no)`.
 
 ### Step 4 — what the plugin cannot carry
 
@@ -105,7 +123,7 @@ and nothing that was there before:
   "date": "<YYYY-MM-DD>",
   "selection_added": false,
   "skills": [{"name": "<name>", "path": "<path>", "source": "<repo>@<commit> | bundled", "status": "installed | already present"}],
-  "mcp": [{"name": "<name>", "where": "<file, or claude mcp local scope>", "status": "added | already present"}],
+  "mcp": [{"name": "<name>", "where": "<file>", "status": "added | already present"}],
   "lines": [{"file": "<file>", "added": "<the exact line or entry>"}],
   "files_created": ["<a file this install created>"]
 }
@@ -138,6 +156,7 @@ git, committing this folder gives everyone the plugin.
 ```
 harness: {{PRODUCT}}
 plugin: {{PLUGIN}} <"version" in .kiro/tools/data/plugin-compose-{{PLUGIN}}.json>
+old files removed: none | <each path Step 2 deleted>
 compose: composed, drops 0 | <the sync error>
 selection: all enabled | already listed | added | left off (<reason>)
 prerequisites: <the report from prerequisites/INSTALL.md> | none
@@ -166,7 +185,9 @@ Then tell the person what happens next:
 | What | Where | Seen by reverse engineering |
 |---|---|---|
 | the plugin | `.kiro/aidlc-plugins/{{PLUGIN}}/` | no — harness directory |
-| compose hook (`kiro-ide` harness only) | `.kiro/hooks/aidlc-{{PLUGIN}}-compose.json` | no — harness directory |
+<!-- harness: kiro -->
+| compose hook | `.kiro/hooks/aidlc-{{PLUGIN}}-compose.json` | no — harness directory |
+<!-- /harness -->
 | composed stages, tools, knowledge | `.kiro/` | no — harness directory |
 | skills from `prerequisites/` | `.kiro/skills/` | no — harness directory |
 | MCP servers from `prerequisites/` | `.kiro/settings/mcp.json` | no — harness directory |

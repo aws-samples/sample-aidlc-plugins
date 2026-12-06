@@ -21,7 +21,7 @@ is not part of AI-DLC or an AWS service.
 
 ## Prerequisites
 
-- AI-DLC 2.11.4 installed (`aidlc --version`) and set up in your project with `aidlc config`, for
+- AI-DLC 2.11.5 installed (`aidlc --version`) and set up in your project with `aidlc config`, for
   one of: Claude Code, Codex, Kiro (Kiro IDE, or Kiro CLI on its v3 or V2 engine), or opencode.
 - Only to build the zips yourself instead of downloading them: [bun](https://bun.sh), Python 3 and
   [uv](https://docs.astral.sh/uv/).
@@ -39,7 +39,7 @@ is not part of AI-DLC or an AWS service.
    the zip brings that folder itself):
 
    ```bash
-   cd <project> && unzip ~/Downloads/aidlc-visual-mockups-0.3.0-claude.zip
+   cd <project> && unzip ~/Downloads/aidlc-visual-mockups-0.3.1-claude.zip
    ```
 
 3. Give your AI the one line for your tool from the
@@ -88,7 +88,7 @@ carries the other.
 | Driver | What it does |
 |---|---|
 | `scripts/package-plugin.py` | builds one zip per harness — projection, `prerequisites/` and the matching `install/` doc as `INSTALL.md` (see "Distribute") |
-| `scripts/check-plugin-anchors.py` | `--pre` every declared anchor resolves in the compose base · `--post` every fragment actually landed |
+| `<tools-dir>/aidlc-plugin-test.ts` (AI-DLC's own) | builds the projection into a copy of an install and composes it there: drops, graph compile, idempotence |
 | `scripts/merge-mcp-registry-kiro.py` | union-merges MCP entries into `.kiro/settings/mcp.json`, never overriding a stock key; copies each source block verbatim, so its `"disabled": true` (both the stock and our source registry carry it) stays |
 | `scripts/merge-mcp-registry-claude.py` | the same for a claude tree's root `.mcp.json`, dropping the `disabled` key |
 | `scripts/apply-mcp-registry-policy.py` | narrows the merged registry to a chosen server set and adds the `context7` header |
@@ -178,9 +178,12 @@ TOOLS=<tools-dir>      # see "Which tools"
 TARGET=<project root>
 HD=.kiro            # .claude for a claude tree
 
-# 1. 🔴 PRE-FLIGHT — measure that anchors resolve AND bind to the intended step
-uv run python scripts/check-plugin-anchors.py --pre "$TARGET" --plugin-root <plugin>
-#    🔴🔴 "resolved" is not "bound correctly" — **read the titles.** A stage that drops
+# 1. 🔴 PRE-FLIGHT — verify in /tmp copies of one tree per harness, made by `aidlc config` of
+#    the target release (<trees-root>/r<release digits>/{kiro-ide,claude,kiro-v2,codex,opencode})
+bun $TOOLS/aidlc-plugin-test.ts <plugin> --install <copy of that tree> --harness <harness> --json
+#    (drops, graph compile, idempotence), then sync into the copy (step 3) and read where each
+#    block landed: `grep -n '<!-- plugin:<plugin>:' <stage file>` and the step title above it.
+#    🔴🔴 "resolved" is not "bound correctly" — **read those step titles.** A stage that drops
 #    a step renumbers everything after it: one anchor then vanishes (and would be
 #    dropped) while another survives and binds to the wrong step. The silent one is
 #    worse. ⇒ **an anchor means a title, not a number.** (A vanished anchor is a
@@ -190,7 +193,7 @@ uv run python scripts/check-plugin-anchors.py --pre "$TARGET" --plugin-root <plu
 
 # 2. Validate and build the projection for the harness
 bun $TOOLS/aidlc-plugin-validate.ts <plugin>          # VALID, one compose-hook-absent warning
-bun $TOOLS/aidlc-plugin-build.ts    <plugin> <harness> <out>   # claude, codex, kiro-ide; Kiro CLI V2 = kiro-v2 (2.11.4+), kiro (earlier)
+bun $TOOLS/aidlc-plugin-build.ts    <plugin> <harness> <out>   # claude, codex, opencode, kiro (Kiro IDE + Kiro CLI v3; kiro-ide also read), kiro-v2 (Kiro CLI V2); before 2.11.4: kiro-ide, and kiro = V2
 
 # 3. Install the projection the host's way and sync — the steps in install/<tool>.md
 #    (Claude Code / Codex: local marketplace + install, then sync; Kiro: drop the
@@ -203,8 +206,8 @@ aidlc engine plugin sync --harness-dir .kiro --plugin-root ./.kiro/aidlc-plugins
 #    "Read <plugin>/prerequisites/INSTALL.md to the end and follow it."
 #    (visual-mockups, ua-plugin, graphify-plugin; project-overview and requirements-handoff have none)
 
-# 5. 🔴 Judge by the artifact — exit code is not a judgement
-uv run python scripts/check-plugin-anchors.py --post "$TARGET" --plugin-root <plugin>
+# 5. 🔴 Judge by the artifact — exit code is not a judgement: plugin-test's JSON and the landed
+#    blocks in the copies (step 1), and in $TARGET the rows of the judgement table below
 ```
 
 - **Sync is a transaction.** Every selected plugin composes in a staging copy first; one
@@ -243,11 +246,11 @@ never mentions a code map is never told the wiring exists, the same way
 | Item | How to measure | Expected |
 |---|---|---|
 | stage count unchanged | `stage-graph.json` array length · slug set | both unchanged for the three overlay-only plugins |
-| prose splice landed | `check-plugin-anchors.py --post` | per file, **sentinels = fragments×2** (open+close) · **`### Step Nb` headings owned by the plugin = fragment count**. 🔴**Never gate on the total heading count** — that is the host stage's own numbering and upstream moves it (a hardcoded value produces false FAILs) |
+| prose splice landed | `grep -n '<!-- plugin:<plugin>:'` in each target stage file | per file, **sentinels = fragments×2** (open+close) · each block after/before its step or inside its section, not inside a code fence · **`### Step Nb` headings owned by the plugin = step-anchored fragment count**. 🔴**Never gate on the total heading count** — that is the host stage's own numbering and upstream moves it (a hardcoded value produces false FAILs) |
 | drops | sync's exit and error line · `find "$TARGET" -name '*.drops'` | sync `complete`, **0** drops files |
 | visual-mockups seam | `produces`/`consumes` delta | `rough` produces += `visual-mockups-ref` · `refined` produces += `visual-mockups-ref-refined`, consumes += `visual-mockups-ref` · `code-generation` consumes += both plus `mockups`, `wireframes`, all optional. No `mockup-visual-ref` left anywhere (0.1.0's name) |
-| ua-plugin | `tools/ua-code-map.ts` + `knowledge/aidlc-shared/external-code-map.md` installed · `stage-graph.json` **unchanged** | no `adds`, so the graph does not move |
-| graphify-plugin | `tools/graphify-map.ts` + `knowledge/aidlc-shared/external-code-map.md` installed · `stage-graph.json` **unchanged** | same shape as the row above |
+| ua-plugin | `tools/ua-code-map.ts` + `knowledge/aidlc-shared/ua-code-map-rules.md` installed · `stage-graph.json` **unchanged** | no `adds`, so the graph does not move |
+| graphify-plugin | `tools/graphify-map.ts` + `knowledge/aidlc-shared/graphify-code-map-rules.md` installed · `stage-graph.json` **unchanged** | same shape as the row above |
 | prerequisites | the `INSTALL.md` report | every line accounted for; MCP file parses, no other key changed. The added `figma` entry has no `disabled` key; the stock Kiro CLI entries keep their `"disabled": true` |
 | 0 regressions | `doctor` · `graph compile --check` | **same doctor count as before apply** · exit 0. 🔴Do not record absolute doctor numbers here |
 | idempotent | `aidlc-plugin-test.ts` | `Idempotent second compose: true` |
@@ -268,7 +271,7 @@ Measured 2026-10-26 on AI-DLC v2.11.1 (claude and kiro-ide trees packaged from t
   plugin back in, and it does touch the MCP file. The patch layer itself still
   does not: the `figma` key is added only when a person asks for the Figma path.
 - **The code-map plugins do not restate the rules in the stage.** How to treat a map
-  belongs to `knowledge/aidlc-shared/external-code-map.md`, which each ships and
+  belongs to its rules file, `knowledge/aidlc-shared/<tool>-code-map-rules.md`, which each ships and
   compose installs into `<harness>/knowledge/aidlc-shared/`; the delegated
   personas' **MANDATORY** "Delegated knowledge preflight" reads that directory, so
   the rules reach reverse-engineering. The fragments carry only WHERE/WHEN (the
@@ -293,6 +296,14 @@ After each install: the compose dropped nothing, every fragment landed, `aidlc d
 new problem, the project stayed greenfield, and AI-DLC's source scans were unchanged apart from the
 documented exceptions above. After each removal only the project's explicit plugin selection was
 left (with the `kiro` zip, after the person deletes the compose hook file).
+
+On AI-DLC 2.11.5 (release 1.1.0), every zip was built with the 2.11.5 plugin tools and each plugin was
+composed into fresh AI-DLC 2.11.5 projects by a real `aidlc engine plugin sync` (Kiro CLI v3, Kiro CLI
+V2 and opencode layouts): nothing dropped, every fragment landed on the step it names, `aidlc doctor`
+showed no new problem. The install documents' upgrade path (an older version's files deleted with the
+zip's `FILES.txt`, the plugin updated in place) was followed by an AI on Claude Code and Codex, and run by
+hand on the Kiro and opencode layouts, upgrading `ua-plugin` across its rules-file rename; only the new
+file was composed. The install-and-remove runs above were not repeated on 2.11.5.
 
 Not tested: the Kiro IDE window itself (its harness was driven through Kiro CLI v3), Windows,
 Cursor, GitHub Copilot, OpenCode 2, and the plugins' behaviour across a whole AI-DLC workflow on

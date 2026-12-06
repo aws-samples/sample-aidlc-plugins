@@ -23,7 +23,7 @@ Rules for every step:
 
 ```bash
 grep -l "plugin:graphify-plugin:" {{H}}/aidlc-common/stages/inception/reverse-engineering.md
-ls {{H}}/tools/graphify-map.ts {{H}}/knowledge/aidlc-shared/external-code-map.md
+ls {{H}}/tools/graphify-map.ts {{H}}/knowledge/aidlc-shared/graphify-code-map-rules.md
 bun --version
 ```
 
@@ -49,8 +49,8 @@ Before graphify-plugin 0.2.0, a separate installer landed the rules and a guide 
 
 ```bash
 ls GRAPHIFY_GUIDE.md 2>/dev/null
-grep -l "^## External Code Map" aidlc/spaces/*/memory/project.md 2>/dev/null
-ls aidlc/spaces/*/knowledge/aidlc-shared/external-code-map.md 2>/dev/null
+find aidlc/spaces -path '*/memory/project.md' -exec grep -l "^## External Code Map" {} + 2>/dev/null
+find aidlc/spaces -path '*/knowledge/aidlc-shared/external-code-map.md' 2>/dev/null
 ```
 
 Report each one that exists. The plugin now ships the rules file in `{{H}}/knowledge/aidlc-shared/`,
@@ -62,12 +62,13 @@ Removing them is the person's decision; do not do it yourself.
 For each sibling repo that has a `graphify-out/` directory:
 
 ```bash
-grep -qxE '/?graphify-out/?' <repo>/.gitignore && echo "listed" || echo "missing"
+git -C <repo> check-ignore -q graphify-out/ && echo "ignored" || echo "not ignored"
 ```
 
-Do **not** edit the repo's `.gitignore` yourself: it is the person's repo. Report what is missing:
-`graphify-out/` must be listed before the workflow starts, or under a strict policy CodeKB
-publishing fails with `CODEKB_SOURCE_CHANGED`.
+This succeeds when `graphify-out/` is listed in the repo's `.gitignore` or in its
+`.git/info/exclude` (local, nothing to commit). Do **not** edit either yourself: it is the person's
+repo. Report what is missing: git must ignore `graphify-out/` before the workflow starts, or under a
+strict policy CodeKB publishing fails with `CODEKB_SOURCE_CHANGED`.
 
 ### Step 5 — verify and report
 
@@ -80,7 +81,7 @@ Report:
 ```
 skill: installed | already present | skipped (<reason>)
 leftovers: none | <each path from Step 3>
-graphify-out/ in .gitignore: <repo>: listed | missing — one line per repo
+graphify-out/ ignored by git: <repo>: ignored | not ignored — one line per repo
 for the person: <restart the tool so it sees the new skill; install Graphify if it is not installed>
 ```
 

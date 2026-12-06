@@ -43,7 +43,7 @@ AIDLC_HARNESS_DIR=.kiro aidlc engine plugin select
 
 ### Step 2 — turn the plugin off
 
-The second command of Step 1 printed the selection and the known plugins. The plugins to keep are
+The last command of Step 1 printed the selection and the known plugins. The plugins to keep are
 the selection without `{{PLUGIN}}`, or, when it says `all enabled (no selection)`, every known
 plugin except `{{PLUGIN}}`. `aidlc` always stays.
 
@@ -139,7 +139,8 @@ Then tell the person:
   record lists it under `files_created`: delete that file too (the agent cannot write there). If
   the record does not list it, leave it: it was there before the install. Skip this line when it still lists a server.
 - This project now has an explicit plugin list (`select` keeps one once it has been set). A plugin
-  installed later with its own INSTALL.md adds itself to that list.
+  installed later with its own INSTALL.md asks to be added to that list; on a no it is composed
+  but stays off.
 - If doctor warns `Hook failures … review-freeze … "State file not found"`: in a project with no
   intent, AI-DLC's review-freeze hook records one for each file the agent deletes. It is a warning,
   not a problem, and it clears 24 hours after the last one.

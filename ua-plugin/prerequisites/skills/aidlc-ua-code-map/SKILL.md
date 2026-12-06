@@ -47,9 +47,14 @@ The tool is the user's to install; this skill never installs it.
 
 ```bash
 ls -d */.ua 2>/dev/null                                             # existing analyses, per repo
-ls -d ~/.understand-anything ~/.*/skills/understand* 2>/dev/null    # in $HOME — the documented route
-ls -d .*/skills/understand* .*/agents/understand* 2>/dev/null       # inside the workspace, if placed there
+ls -d ~/.understand-anything 2>/dev/null                            # in $HOME — the documented route
+ls -d ~/.*/skills/understand* 2>/dev/null
+ls -d .*/skills/understand* 2>/dev/null                             # inside the workspace, if placed there
+ls -d .*/agents/understand* 2>/dev/null
 ```
+
+Run each line as its own command. In zsh (the macOS default) a pattern that matches nothing stops
+the whole command it is in, so two patterns in one `ls` hide a path the other one found.
 
 🔴 **Check the `$HOME` paths first.** The documented install writes to `$HOME`, so a probe that only
 looks inside the workspace reports "not installed" for a good install. On some harnesses the

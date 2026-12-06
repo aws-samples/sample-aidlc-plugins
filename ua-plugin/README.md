@@ -18,7 +18,7 @@ Overlay-only and additive: no new stages, no new artifacts.
 |---|---|
 | `<harness>/aidlc-common/stages/inception/reverse-engineering.md` | two spliced fragments: `Step 1b` before the Developer Code Scan, `Step 2b` before the Architect Synthesis |
 | `<harness>/tools/ua-code-map.ts` | the converter: turns each repo's finished `.ua/` map into per-repo knowledge files, split per agent |
-| `<harness>/knowledge/aidlc-shared/external-code-map.md` | the rules for treating a map, loaded by every inline and delegated agent |
+| `<harness>/knowledge/aidlc-shared/ua-code-map-rules.md` | the rules for treating a map, loaded by every inline and delegated agent |
 
 `stage-graph.json` does not change — the plugin adds no `produces`/`consumes`, because
 `reverse-engineering` already produces every artifact a map can inform.
@@ -84,7 +84,7 @@ domains in full, 59 flows) — the product agent loads it in every stage it work
   Changing `.gitignore` during the stage changes the source fingerprint, and under a strict policy
   CodeKB publishing then fails with `CODEKB_SOURCE_CHANGED`.
 - **It does not restate how to treat a map in the stage.** The fragments say WHERE and WHEN;
-  `external-code-map.md` says HOW.
+  `ua-code-map-rules.md` says HOW.
 
 ## Prerequisites (optional) — `prerequisites/`
 
@@ -119,11 +119,18 @@ compose); the fragments bind to `Step 2: Developer Code Scan` and `Step 3: Archi
 
 ## Upgrading from 0.3.0
 
+- 0.5.9 (2026-12-05): `prerequisites/INSTALL.md` loses Step 1b. The shared install step now deletes every file in this folder that the zip's `FILES.txt` does not list before sync, on all five harnesses, so the old rules file is gone before this document runs. Upgrading: nothing to remove.
+- 0.5.8 (2026-12-05): `prerequisites/INSTALL.md` only. Kiro, Kiro CLI V2 and opencode copies alone mention the old rules file (only they have the step that deletes it); the old skill name is offered for removal only after the new skill is installed or found; the Step 4 leftover checks use `find` instead of shell globs, which zsh reports as an error when nothing matches. No change in stage behaviour. Upgrading: nothing to remove.
+- 0.5.7 (2026-11-25): two rules from a 30-run comparison against stock AI-DLC, where an index's gap became a false "nothing calls it" in the requirements and design. Rule 7 of the rules file: a missing node or caller proves nothing; a claim that something does not exist rests on a search of the source, tests and configuration included. The new section "What it leaves out" says what Understand-Anything may drop. The converter adds a **Coverage** table to each orientation file: function nodes with the shortest span and how many span 3 lines or fewer (🔴 when none does), file nodes with no function node, test files in the map against tracked ones, and tracked files with no node by extension (binaries not counted). Measured on two full maps of one Java repo: the first map is flagged (shortest function 10 lines), the rebuilt one is not (4,925 of 3 lines or fewer). Tests added. Upgrading: nothing to remove; the next reverse-engineering run rewrites the orientation files with the new rows.
+- 0.5.6 (2026-11-23): the rules file is renamed `external-code-map.md` → `ua-code-map-rules.md`, after the tool, like the run-time files (`ua-code-map.<repo>.md`); the four index plugins now follow one pattern. Unzipping 0.5.6 over an older version leaves the old rules file in the plugin folder, and sync installs both (measured on a kiro-ide tree, 2026-11-23); `prerequisites/INSTALL.md` Step 1b removes it there and composes again (Kiro, opencode). Nothing else changed. `graphify-plugin` no longer shares the rules file's name, so the two would compose together; Step 1 of each `INSTALL.md` still stops on a tree that has both.
 - 0.4.0 adds the workspace map (above) and `--record-heads`. Per-repo maps convert exactly as before.
 - 0.4.3 accepts `.git/info/exclude` as well as `.gitignore` for ignoring `.ua/`, and the skill
   converts only the root when the workspace map was merged from per-repo maps (`mergedFrom`).
   The fragment text changed, so sync replaces it in
   place; the converter is unchanged.
+- 0.5.5 (2026-11-23): the converter escapes backslashes before table pipes in a flow summary, so a summary holding `\|` can no longer break its row in `ua-domains.<repo>.md` (found by GitHub CodeQL, `js/incomplete-sanitization`); test added.
+- 0.5.4 (2026-11-20): Step 1b and `external-code-map.md` list finished maps with `find . -maxdepth 3 -path '*/.ua/knowledge-graph.json'` instead of `ls .ua/… */.ua/…`. In zsh (the macOS default) that `ls` printed nothing when no repo folder held a map, so a map at the root was missed. The skill's install check runs one `ls` per pattern for the same reason. Sync replaces the fragment in place; the converter is unchanged.
+- 0.5.3 (2026-11-20): Step 1b decides whether git ignores `.ua/` with `git check-ignore`, and says the answer in the developer's brief. In a live Kiro run, 0.5.2's developer read only `.gitignore` and reported `.ua/` as not ignored while `.git/info/exclude` ignored it. The fragment text changed, so sync replaces it in place; the converter is unchanged.
 - 0.5.2 (2026-11-16): the converter refuses a `--space` that is not a plain name (no `/`, not `.` or `..`) and refuses to write outside `aidlc/spaces/<space>/knowledge/`, including through a symbolic link at any level of that path or at the output file (dangling or not), and `--record-heads` refuses a link at `.ua/repo-heads.json`; found in the security review's threat model. Five tests cover it.
 - 0.5.1 (2026-11-16): the skill's description gives its example requests in English only (the person may still ask in any language); SPDX licence headers on the converter and its tests. Nothing else changed.
 - 0.5.0 (2026-11-15): the optional skill is renamed `aidlc-ua-code-map`, after the tool, like graphify's `aidlc-graphify-code-map`; the procedure offers to remove the old folder. Install documents rendered per harness, install record and REMOVE.md, Codex skills in the project's `.agents/skills/`.

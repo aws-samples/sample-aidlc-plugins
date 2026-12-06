@@ -21,7 +21,7 @@ Three things, all additive:
 |---|---|
 | two fragments in `reverse-engineering` (Inception): `Step 1b` before the Developer Code Scan, `Step 2b` before the Architect Synthesis | `<harness>/aidlc-common/stages/inception/reverse-engineering.md` |
 | the converter `graphify-map.ts` | `<harness>/tools/graphify-map.ts` |
-| the rules for treating a map, loaded by every inline and delegated agent | `<harness>/knowledge/aidlc-shared/external-code-map.md` |
+| the rules for treating a map, loaded by every inline and delegated agent | `<harness>/knowledge/aidlc-shared/graphify-code-map-rules.md` |
 
 No new stages, no new agents, no new scopes, no sensors. `stage-graph.json` does not move: the
 contribution adds no `produces`/`consumes`.
@@ -55,7 +55,7 @@ link that writes that repo's artifacts.
 - **It does not replace `reverse-engineering`.** That stage owns the CodeKB store and the store is
   the only structural surface later stages consume.
 - **It does not restate the rules for using a map in the stage.** The fragment says WHERE and WHEN;
-  `external-code-map.md` says HOW.
+  `graphify-code-map-rules.md` says HOW.
 - **It does not edit an analysed repo's `.gitignore`.** `graphify-out/` belongs there before the
   workflow starts; changing it during the stage changes the source fingerprint, and under a strict
   policy CodeKB publishing then fails with `CODEKB_SOURCE_CHANGED`.
@@ -79,7 +79,7 @@ rather than from sentences. The converter does not invent summaries or community
 shared slice says so out loud, because an agent that reads a bare community number as a designed
 module has been misled by us, not by the tool.
 
-⭐ **The confidence column is what this tool buys us.** `external-code-map.md` requires confirming
+⭐ **The confidence column is what this tool buys us.** `graphify-code-map-rules.md` requires confirming
 a borrowed claim at the source before it reaches an artifact. With confidence tags that duty can be
 spent where it is needed: an `EXTRACTED` edge already *is* a source citation, while `INFERRED` and
 `AMBIGUOUS` are the tool's own deduction. The developer slice lists the latter two, highest score
@@ -110,6 +110,34 @@ Graphify on each repo and convert the results) and `INSTALL.md`, a procedure for
 **after** the plugin is composed: detect the harness, find the plugin's marker in the stage file,
 ask, copy the skill without overwriting, report leftovers of the older install and each repo's
 `.gitignore` state. Neither the builder nor compose reads `prerequisites/` or `tests/`.
+
+## Measured in a live run (0.2.7, AI-DLC 2.11.4, Kiro CLI 3.5.0, 2026-11-20)
+
+Headless Kiro, the `-kiro.zip` unzipped and synced, an `express` intent on spring-petclinic (107
+files) with a map from `graphify update .`. The conductor read `graphify-out/graph.json` by its path,
+ran the converter and read the orientation file; the developer's brief named the four files and said
+`graphify-out/` is not source; the developer read the rules file and all four files, then read the
+source in full. No CodeKB artifact cites `graphify-out/`. The repo is small, so the scan read
+everything either way: whether the map narrows a scan on a large repo is not measured.
+
+## Changes
+
+- **0.2.11** (2026-12-05) — `prerequisites/INSTALL.md` only. Step 4 asks git whether `graphify-out/` is ignored (`git check-ignore`), so a repo that lists it only in `.git/info/exclude` counts as ignored; it used to grep `.gitignore`. Step 3 finds the old-install leftovers under `aidlc/spaces/` with `find`: a `*` with no match made zsh print "no matches found". The Claude Code and Codex copies no longer mention Step 1b, which only the Kiro and opencode copies have. No change in stage behaviour. Upgrading: nothing to remove.
+- **0.2.10** (2026-11-25) — two rules from a 30-run comparison against stock AI-DLC. Rule 7 of the rules file: a missing node or edge proves nothing; a claim that something does not exist rests on a search of the source, tests and configuration included. The new section "What it leaves out" says what the code pass skips: on one Java repo the map held 13 of 236 XML files (all `pom.xml`), none of 20 Hibernate mapping files and none of 32 `.properties` files. The converter adds a **Coverage** table to each orientation file: test files in the map against tracked ones, and tracked files with no node by extension (binaries not counted). Test added. Upgrading: nothing to remove; the next reverse-engineering run rewrites the orientation files with the new rows.
+- **0.2.9** (2026-11-23) — the rules file is renamed `external-code-map.md` → `graphify-code-map-rules.md`, after the tool, like the run-time files (`graphify-code-map.<repo>.md`); the four index plugins now follow one pattern. Unzipping 0.2.9 over an older version leaves the old rules file in the plugin folder, and sync installs both (measured on a kiro-ide tree, 2026-11-23); `prerequisites/INSTALL.md` Step 1b removes it there and composes again (Kiro, opencode). Nothing else changed. `ua-plugin` no longer shares the rules file's name, so the two would compose together; Step 1 of each `INSTALL.md` still stops on a tree that has both.
+- **0.2.8** — Two Step 1b defects found in one control run (repo whose `graphify-out/` is ignored
+  only through `.git/info/exclude`, Kiro CLI 3.5.0, 2026-11-20). (1) The list command was an `ls`
+  with a `*/graphify-out/graph.json` pattern; under zsh a pattern that matches nothing stops the
+  whole command ("no matches found"), so a map at the root was not listed, and the 0.2.7 conductor
+  skipped it. It is now a `find`, which works under zsh and bash. (2) Whether `graphify-out/` is
+  ignored is decided by `git check-ignore`, not by reading `.gitignore`; 0.2.7 told the person to
+  add a line git already honoured. The answer goes into the developer's brief. Nothing to do on
+  upgrade: unzip the new version and sync.
+- **0.2.7** — Step 1b checks `<repo>/graphify-out/graph.json` by its exact path. In 0.2.6 the
+  conductor on Kiro CLI 3.5.0 replaced the listed `ls` with a file-name search; it found the map, but
+  the same substitution can miss a file git ignores. The documents slice is
+  described as measured: `graphify update` already makes `document` nodes from Markdown headings.
+  Nothing to do on upgrade: unzip the new version and sync.
 
 ## Upgrading from 0.1.0
 
@@ -151,9 +179,12 @@ every first heading:
 - **Files from 0.1.0** (`graphify-code-map.md` etc., no repo in the name) are named in the output,
   not deleted. Delete them once the per-repo files exist.
 
-The last one is conditional on evidence, not configuration: Graphify's AST pass emits
-`file_type: code` only, and document, paper, image and concept nodes appear once its semantic pass
-has run over prose. With a code-only map that slice is not written at all.
+The last one is conditional on evidence, not configuration: it is written when the map has any node
+whose `file_type` is not `code`. The AST pass (`graphify update`) already makes `document` nodes from
+Markdown headings without an LLM (measured on Graphify 0.9.54, 2026-11-20: spring-petclinic gave 396
+`code` and 18 `document` nodes, all from `README.md`), and paper, image and concept nodes appear once
+the semantic pass has run over prose. Only a map with no Markdown and no semantic pass has no such
+slice.
 
 ⚠️ If the script reports **`no such agent in this workspace`** it exits non-zero and skips that
 slice — that distribution's persona roster differs. Read `<harness>/agents/` for the real names.

@@ -24,7 +24,7 @@ Rules for every step:
 
 ```bash
 grep -l "plugin:ua-plugin:" {{H}}/aidlc-common/stages/inception/reverse-engineering.md
-ls {{H}}/tools/ua-code-map.ts {{H}}/knowledge/aidlc-shared/external-code-map.md
+ls {{H}}/tools/ua-code-map.ts {{H}}/knowledge/aidlc-shared/ua-code-map-rules.md
 bun --version
 ```
 
@@ -42,8 +42,9 @@ Before 0.5.0 the same skill was called `aidlc-external-code-map`.
 ls -d {{S}}/aidlc-external-code-map 2>/dev/null
 ```
 
-If it is there, tell the person it is this skill under its old name and ask whether to remove it
-once the new one is installed (both would answer the same requests). Remove it only on a yes:
+If it is there, tell the person it is this skill under its old name (both would answer the same
+requests). Ask whether to remove it only after Step 3 has installed the new one or found it already
+present; if Step 3 skips the skill, keep the old one and report it as kept. Remove it only on a yes:
 `rm -rf {{S}}/aidlc-external-code-map`. If your tool refuses, name the folder in the report for the
 person to delete.
 
@@ -63,8 +64,8 @@ ua-plugin 0.1.0 relied on a separate installer that landed the rules and a guide
 
 ```bash
 ls UNDERSTANDING_GUIDE.md 2>/dev/null
-grep -l "^## External Code Map" aidlc/spaces/*/memory/project.md 2>/dev/null
-ls aidlc/spaces/*/knowledge/aidlc-shared/external-code-map.md 2>/dev/null
+find aidlc/spaces -path '*/memory/project.md' -exec grep -l "^## External Code Map" {} + 2>/dev/null
+find aidlc/spaces -path '*/knowledge/aidlc-shared/external-code-map.md' 2>/dev/null
 ```
 
 Report each one that exists. The plugin now ships the rules file in `{{H}}/knowledge/aidlc-shared/`,

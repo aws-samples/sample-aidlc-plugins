@@ -59,6 +59,9 @@ this project gets the HTML preview only, even if they asked for Figma, and go to
 
 ### Step 3 — Figma: the skills and the server
 
+<!-- harness: opencode -->
+Not on opencode (Step 2). Go to Step 4.
+<!-- /harness -->
 <!-- harness: claude -->
 **Already provided?** Figma's own Claude Code plugin brings both the skills and the server:
 
@@ -70,6 +73,7 @@ If that prints a name, skip the rest of this step, say so in the report, and tel
 check it is enabled in `/plugin`.
 
 <!-- /harness -->
+<!-- harness: claude codex kiro kiro-v2 -->
 {{SKILLS:figma}}
 
 Then the server:
@@ -78,6 +82,7 @@ Then the server:
 
 The conductor calls Figma at rough-mockups and refined-mockups, and `aidlc-developer-agent` at
 code-generation, where it reads the design for a UI unit. Each call asks the person first.
+<!-- /harness -->
 <!-- harness: codex -->
 Codex's agent files name no MCP servers; whether its subagents reach Figma has not been measured.
 <!-- /harness -->
@@ -97,8 +102,9 @@ Report each one. Remove none of them yourself.
 - **A `mockup-visual-ref*.md` record:** 0.1.0's pointer name. An intent still in progress will not
   find it at code-generation; renaming it to `visual-mockups-ref*.md` is the person's decision.
 - **A stage file naming `mockup-visual-ref`:** 0.1.0 was composed into this tree and its
-  `produces`/`consumes` are still in that stage's frontmatter. The fix is in `../README.md`
-  ("Upgrading from 0.1.0"); tell the person, do not edit the stage file.
+  `produces`/`consumes` are still in that stage's frontmatter. Do not edit the stage file. Tell the
+  person the fix: copy `rough-mockups.md`, `refined-mockups.md` and `code-generation.md` back from
+  the same AI-DLC release's distribution, then compose this plugin again.
 <!-- harness: kiro kiro-v2 -->
 - **`"@figma"` added by hand to `.kiro/agents/aidlc*`** (what an older version of this procedure
   asked for): the next `aidlc config` stops with `locally modified or unowned` on those files. Tell
@@ -109,22 +115,36 @@ Report each one. Remove none of them yourself.
 
 ### Step 5 — verify and report
 
+<!-- harness: claude codex kiro kiro-v2 -->
 ```bash
 ls {{S}}/figma-use/SKILL.md {{S}}/figma-generate-design/SKILL.md {{S}}/figma-create-new-file/SKILL.md   # Figma only
 ```
 
+<!-- /harness -->
 Report:
 
 ```
+<!-- harness: claude -->
 paths: HTML only | HTML and Figma
 figma skills: installed from figma/mcp-server-guide@5f3024c3decd | already present | provided by Figma's Claude Code plugin | skipped (<reason>)
 figma server: added (<where>) | already present (<where>) | skipped (<reason>)
+<!-- /harness -->
+<!-- harness: codex kiro kiro-v2 -->
+paths: HTML only | HTML and Figma
+figma skills: installed from figma/mcp-server-guide@5f3024c3decd | already present | skipped (<reason>)
+figma server: added (<where>) | already present (<where>) | skipped (<reason>)
+<!-- /harness -->
+<!-- harness: opencode -->
+paths: HTML only
+<!-- /harness -->
 older leftovers: none | <each path from Step 4>
 ```
 
+<!-- harness: claude codex kiro kiro-v2 -->
 Then tell the person what is left for them when they chose Figma:
 
 - **Figma account:** the first Figma call asks them to authorize.
+<!-- /harness -->
 <!-- harness: claude -->
 - Restart Claude Code, then finish Figma's authorization in `/mcp`.
 <!-- /harness -->
@@ -141,7 +161,8 @@ Then tell the person what is left for them when they chose Figma:
 - Each Figma call asks for approval first. That is AI-DLC's default, not a fault.
 <!-- /harness -->
 <!-- harness: opencode -->
-- Figma is not available on opencode (Step 2); the stages offer the HTML preview or neither.
+Then tell the person: Figma is not available on opencode (Step 2); the stages offer the HTML preview
+or neither.
 <!-- /harness -->
 
 ---

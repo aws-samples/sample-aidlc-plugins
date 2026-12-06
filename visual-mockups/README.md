@@ -172,6 +172,7 @@ of failing — core behavior is preserved either way.
 
 ## Changes
 
+- **0.3.1** (2026-12-05): install documents only. The opencode copy no longer carries the Figma steps (Step 3, Step 5's check and authorization) it told the AI to skip; the report line "provided by Figma's Claude Code plugin" stays in the Claude copy only; the 0.1.0 stage-file leftover names its fix in place instead of pointing at a README the zip does not hold.
 - **0.3.0** (2026-11-15): the HTML path needs no skill. Its design rules ship as `knowledge/aidlc-design-agent/visual-mockups-design.md`, and `frontend-design` left `prerequisites/`. Figma's skills are fetched at a pinned commit and checked by tree hash. The install documents are rendered per harness from `prerequisites/requires.json`; an install record and `REMOVE.md` come with each zip; on Codex skills go to the project's `.agents/skills/`, kept out of the code scan.
 - **0.2.5** (2026-11-15): Step 5a clones Figma's skills into the system's temporary directory (not the project) and removes the clone afterwards. Measured: on Kiro CLI V2 an AI following 0.2.4 cloned into `.figma-src.*` at the project root and, told never to delete, left it there; that folder entered the CodeKB snapshot and the source boundary.
 - **0.2.4** (2026-11-15): INSTALL.md follows AI-DLC 2.11.4: on Codex, trust the plugin's own hook when Codex asks; doctor's old `tables.md` warning is gone from 2.11.3; ask about an intent in progress even when the files show none. Built and measured on 2.11.4; the Kiro CLI V2 zip is a real V2 build again.
